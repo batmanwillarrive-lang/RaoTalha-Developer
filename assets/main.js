@@ -57,3 +57,80 @@ const io = new IntersectionObserver(es => es.forEach(e => {
   if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
 }), { threshold: 0.12 });
 $$('.rv').forEach(el => io.observe(el));
+$$('.proj').forEach(el => io.observe(el));
+
+// Motion extras
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
+
+// Headline: words slide in one by one
+const h1 = document.querySelector('h1');
+if (!calm) {
+  const words = h1.textContent.split(' ');
+  h1.textContent = '';
+  words.forEach((w, i) => {
+    const s = document.createElement('span'), t = document.createElement('i');
+    s.className = 'w'; t.textContent = w; t.style.setProperty('--i', i);
+    s.append(t); h1.append(s, ' ');
+  });
+}
+
+// Scroll progress bar, and marquees that speed up while scrolling
+const bar = document.createElement('div');
+bar.className = 'bar'; document.body.append(bar);
+let lastY = scrollY, speed = 0, ticking = false;
+const marquees = $$('.mq-t');
+function onFrame() {
+  const max = root.scrollHeight - innerHeight;
+  bar.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+  speed += (Math.min(Math.abs(scrollY - lastY) / 9, 6) - speed) * .14;
+  lastY = scrollY;
+  if (!calm) marquees.forEach(m => { const a = m.getAnimations()[0]; if (a) a.playbackRate = 1 + speed; });
+  if (speed > .02) requestAnimationFrame(onFrame); else ticking = false;
+}
+addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(onFrame); } }, { passive: true });
+
+// Count up
+const num = document.querySelector('[data-n]');
+if (!calm) new IntersectionObserver((es, o) => {
+  if (!es[0].isIntersecting) return;
+  o.disconnect();
+  num.style.minWidth = num.offsetWidth + 'px';
+  const end = +num.dataset.n, t0 = performance.now();
+  (function step(t) {
+    const p = Math.min(1, Math.max(0, (t - t0) / 1600));
+    num.textContent = Math.round(end * (1 - Math.pow(1 - p, 3))) + '+';
+    if (p < 1) requestAnimationFrame(step);
+  })(t0);
+}, { threshold: .5 }).observe(num);
+
+if (fine && !calm) {
+  // Crystals follow the mouse, each at its own depth
+  const hero = document.querySelector('.hero'), cry = document.querySelector('.cry');
+  const shards = $$('.cry g'), depth = [26, 16, 38, 20, 30];
+  let tx = 0, ty = 0, x = 0, y = 0, live = false;
+  const move = () => {
+    x += (tx - x) * .08; y += (ty - y) * .08;
+    cry.style.transform = `perspective(1100px) rotateY(${x * 16}deg) rotateX(${-y * 12}deg)`;
+    shards.forEach((g, i) => { g.style.translate = `${x * depth[i]}px ${y * depth[i]}px`; });
+    live = Math.abs(tx - x) + Math.abs(ty - y) > .002;
+    if (live) requestAnimationFrame(move);
+  };
+  const aim = (a, b) => { tx = a; ty = b; if (!live) { live = true; requestAnimationFrame(move); } };
+  hero.addEventListener('pointermove', e => aim(e.clientX / innerWidth - .5, e.clientY / innerHeight - .5));
+  hero.addEventListener('pointerleave', () => aim(0, 0));
+
+  // Light follows the mouse on cards
+  $$('.card').forEach(c => c.addEventListener('pointermove', e => {
+    const r = c.getBoundingClientRect();
+    c.style.setProperty('--x', e.clientX - r.left + 'px'); c.style.setProperty('--y', e.clientY - r.top + 'px');
+  }));
+
+  // "Visit" bubble over projects that have a live site
+  const cur = document.querySelector('.cur');
+  $$('.pv a, .mini').forEach(a => {
+    a.addEventListener('pointermove', e => { cur.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; cur.classList.add('on'); });
+    a.addEventListener('pointerleave', () => cur.classList.remove('on'));
+  });
+  addEventListener('scroll', () => cur.classList.remove('on'), { passive: true });
+}
